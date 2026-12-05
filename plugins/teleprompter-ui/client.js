@@ -61,7 +61,7 @@ window.__ModuleLoader__.load({
     function TeleprompterEntry() {
       const [open, setOpen] = React.useState(false);
       const [hover, setHover] = React.useState(false);
-      const [health, setHealth] = React.useState({ phase: 'checking', page: false, lan: '' });
+      const [health, setHealth] = React.useState({ phase: 'checking', page: false, lan: '', lanList: [] });
       const [copied, setCopied] = React.useState('');
       const rootRef = React.useRef(null);
 
@@ -74,10 +74,15 @@ window.__ModuleLoader__.load({
             .then(function (r) { return r.json(); })
             .then(function (j) {
               if (!alive) return;
-              setHealth({ phase: j && j.ok ? 'online' : 'offline', page: !!(j && j.page), lan: (j && j.lan) || '' });
+              setHealth({
+                phase: j && j.ok ? 'online' : 'offline',
+                page: !!(j && j.page),
+                lan: (j && j.lan) || '',
+                lanList: (j && j.lanList && j.lanList.length) ? j.lanList : ((j && j.lan) ? [j.lan] : []),
+              });
             })
             .catch(function () {
-              if (alive) setHealth({ phase: 'offline', page: false, lan: '' });
+              if (alive) setHealth({ phase: 'offline', page: false, lan: '', lanList: [] });
             });
         }
         check();
@@ -173,21 +178,28 @@ window.__ModuleLoader__.load({
           }, copied === 'page' ? '已复制' : '复制'),
         ),
 
-        /* 手机地址 */
-        h('div', { style: rowStyle({ marginBottom: 10 }) },
-          h('span', { style: { color: 'var(--dsw-alias-label-dimmed, inherit)', fontSize: 12 } }, '手机（同一 WiFi）'),
-          health.lan
-            ? h('span', {
-              style: {
-                marginLeft: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
-                fontSize: 11.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
-                maxWidth: 190, cursor: 'pointer',
-              },
-              onClick: function () { copy('http://' + health.lan + ':8791/', 'lan'); },
-              title: '点一下复制手机地址',
-            }, copied === 'lan' ? '已复制' : 'http://' + health.lan + ':8791/')
-            : h('span', {
-              style: { marginLeft: 'auto', fontSize: 11.5, color: 'var(--dsw-alias-label-dimmed, inherit)' },
+        /* 手机地址：可能同时有 WiFi 和电脑热点，全列出来 */
+        h('div', { style: { marginBottom: 10 } },
+          h('div', { style: { color: 'var(--dsw-alias-label-dimmed, inherit)', fontSize: 12, marginBottom: 4 } },
+            '手机打开（和电脑同一网络，能打开哪个用哪个）'),
+          (health.lanList && health.lanList.length)
+            ? h('div', null,
+              health.lanList.map(function (ip, idx) {
+                const url = 'http://' + ip + ':8791/';
+                return h('div', {
+                  key: ip,
+                  style: {
+                    fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+                    fontSize: 11.5, cursor: 'pointer', padding: '2px 0',
+                    color: 'var(--dsw-alias-text-primary, inherit)',
+                  },
+                  onClick: function () { copy(url, 'lan' + idx); },
+                  title: '点一下复制',
+                }, (copied === 'lan' + idx ? '已复制 ' : '') + url);
+              })
+            )
+            : h('div', {
+              style: { fontSize: 11.5, color: 'var(--dsw-alias-label-dimmed, inherit)' },
             }, online ? '未获取到局域网地址' : '—'),
         ),
 

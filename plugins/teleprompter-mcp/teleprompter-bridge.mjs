@@ -301,7 +301,7 @@ async function fromPath(p) {
 
 /* ---------------- 手机端：局域网地址 + 稿子共享 ---------------- */
 
-function lanAddress() {
+function lanAddresses() {
   const nets = os.networkInterfaces();
   const out = [];
   for (const name of Object.keys(nets)) {
@@ -309,9 +309,14 @@ function lanAddress() {
       if (ni.family === 'IPv4' && !ni.internal) out.push(ni.address);
     }
   }
+  /* 电脑可能同时开着「热点」(192.168.137.x) 和「WiFi」(192.168.1.x)，
+     手机连哪个就用哪个，所以这里全给出去，别只挑一个 */
   const score = (ip) => (/^192\.168\./.test(ip) ? 0 : /^10\./.test(ip) ? 1 : 2);
-  out.sort((a, b) => score(a) - score(b));
-  return out[0] || '';
+  return [...new Set(out)].sort((a, b) => score(a) - score(b));
+}
+
+function lanAddress() {
+  return lanAddresses()[0] || '';
 }
 
 function isLoopback(req) {
@@ -419,6 +424,7 @@ const server = http.createServer(async (req, res) => {
         bridge: '提词器桥',
         page: fsSync.existsSync(PAGE),
         lan: lanAddress(),
+        lanList: lanAddresses(),
         canImport: isLoopback(req),
         share: share.at ? { chars: share.text.replace(/\s/g, '').length, title: share.title, at: share.at } : null
       });
@@ -507,11 +513,16 @@ for (let i = 0; i < 10; i++) {
 }
 
 const addr = `http://127.0.0.1:${port}/`;
-const lan = lanAddress();
+const lans = lanAddresses();
 console.log('');
 console.log('  提词器桥已启动');
 console.log('  电脑上打开：' + addr);
-if (lan) console.log('  手机上打开：http://' + lan + ':' + port + '/   （同一个 WiFi）');
+if (lans.length) {
+  lans.forEach((ip, i) => {
+    console.log('  手机上打开：http://' + ip + ':' + port + '/' +
+      (lans.length > 1 ? (i === 0 ? '   （同一个 WiFi；打不开就试下面那行）' : '') : '   （同一个 WiFi）'));
+  });
+}
 console.log('  健康检查  ：' + addr + 'api/health');
 console.log('');
 console.log('  支持：飞书文档链接 / 本地 .docx .md .txt 路径');
