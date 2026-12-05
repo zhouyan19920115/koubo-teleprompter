@@ -21,12 +21,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-/* 页面文件在同目录（单目录安装）或仓库根目录（仓库布局）都能找到 */
-const PAGE = [
-  path.join(ROOT, '口播提词器.html'),
-  path.join(ROOT, '..', '..', '口播提词器.html'),
-  path.join(process.cwd(), '口播提词器.html')
-].find((p) => fsSync.existsSync(p)) || path.join(ROOT, '口播提词器.html');
+const PAGE = path.join(ROOT, '口播提词器.html');
 const PORT_START = Number(process.env.PORT || 8791);
 const OPEN_BROWSER = !process.argv.includes('--no-open');
 
@@ -116,7 +111,27 @@ function docxToText(buf) {
 
 /* ---------------- 飞书文档 ---------------- */
 
-const LARK_RUN = path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@larksuite', 'cli', 'scripts', 'run.js');
+/* 找 lark-cli 的入口脚本。
+   不能只认 APPDATA：被别的工具（IDE / agent 沙箱）拉起时，环境变量常被清掉，
+   那样就会误判「没装 lark-cli」，飞书链接自然读不出来。 */
+function findLarkRun() {
+  const cands = [];
+  if (process.env.LARK_CLI) cands.push(process.env.LARK_CLI);
+
+  const npmDir = (base) => path.join(base, 'npm', 'node_modules', '@larksuite', 'cli', 'scripts', 'run.js');
+  if (process.env.APPDATA) cands.push(npmDir(process.env.APPDATA));
+  if (process.env.USERPROFILE) cands.push(npmDir(path.join(process.env.USERPROFILE, 'AppData', 'Roaming')));
+  if (process.env.LOCALAPPDATA) cands.push(npmDir(process.env.LOCALAPPDATA));
+  if (process.env.HOME) {
+    cands.push(path.join(process.env.HOME, '.npm-global', 'lib', 'node_modules', '@larksuite', 'cli', 'scripts', 'run.js'));
+    cands.push(path.join(process.env.HOME, 'node_modules', '@larksuite', 'cli', 'scripts', 'run.js'));
+  }
+  cands.push(path.join(path.dirname(process.execPath), 'node_modules', '@larksuite', 'cli', 'scripts', 'run.js'));
+
+  return cands.find((p) => p && fsSync.existsSync(p)) || '';
+}
+
+const LARK_RUN = findLarkRun();
 
 function parseJsonLoose(s) {
   if (!s) return null;
@@ -128,9 +143,13 @@ function parseJsonLoose(s) {
 
 function runLark(args, timeout = 40000) {
   return new Promise((resolve) => {
-    const opts = { timeout, windowsHide: true, maxBuffer: 32 * 1024 * 1024 };
+    /* Electron 里 process.execPath 是 app 本身，要加 ELECTRON_RUN_AS_NODE 才能当 node 用 */
+    const env = process.versions.electron
+      ? { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
+      : process.env;
+    const opts = { timeout, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env };
     const cb = (err, stdout, stderr) => resolve({ err, stdout: String(stdout || ''), stderr: String(stderr || '') });
-    if (fsSync.existsSync(LARK_RUN)) {
+    if (LARK_RUN) {
       execFile(process.execPath, [LARK_RUN, ...args], opts, cb);
     } else {
       execFile('lark-cli', args, { ...opts, shell: true }, cb);
@@ -149,6 +168,15 @@ async function fromFeishu(url) {
   const j = parseJsonLoose(stdout) || parseJsonLoose(stderr);
   if (!j) {
     const raw = (stderr || stdout || String(err || '')).trim().slice(0, 500);
+    const noCli = (err && err.code === 'ENOENT') || /不是内部或外部命令|command not found|No such file/i.test(raw);
+    if (noCli) {
+      return {
+        ok: false,
+        error: '找不到 lark-cli',
+        hint: '先装：npm i -g @larksuite/cli，然后 lark-cli auth login --domain docx；' +
+              '装好后仍找不到就把 LARK_CLI 指向 ...\\npm\\node_modules\\@larksuite\\cli\\scripts\\run.js'
+      };
+    }
     return { ok: false, error: '没拿到飞书返回', hint: raw || '检查 lark-cli 是否可用' };
   }
   if (!j.ok) {
@@ -356,8 +384,11 @@ async function authFinish() {
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'Content-Type',
-  'Access-Control-Allow-Methods': 'GET,POST,OPTIONS'
+  'Access-Control-Allow-Headers': 'Content-Type, Access-Control-Request-Private-Network',
+  'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
+  /* Chrome/Electron 的 Private Network Access：某些内嵌 webview 里，
+     页面访问 127.0.0.1 需要这个响应头，否则请求直接被拦成 CORS 失败 */
+  'Access-Control-Allow-Private-Network': 'true'
 };
 
 function sendJson(res, code, obj) {
