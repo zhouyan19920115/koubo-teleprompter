@@ -1,0 +1,21 @@
+{
+  "name": "@local/teleprompter-ui",
+  "version": "1.1.0",
+  "private": true,
+  "description": "口播提词器：输入框上方的提词器入口 + 桥状态/地址小面板，DSH 启动时自动打开页面",
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg"
+  },
+  "files": ["index.js", "client.js", "cordis.patch.yml", "docs", "icon.svg"],
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-conversation"]
+    }
+  }
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: teleprompter-ui
+      name: '@local/teleprompter-ui'

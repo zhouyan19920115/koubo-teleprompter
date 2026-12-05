@@ -1,0 +1,18 @@
+# 口播提词器 · MCP（stdio）
+#
+# 安装前先把 __PLUGIN_DIR__ 换成本目录的绝对路径（正斜杠即可）：
+#   Windows: D:/path/to/plugins/teleprompter-mcp
+#   macOS/Linux: /path/to/plugins/teleprompter-mcp
+# 仓库根目录的 scripts/install.ps1 会自动完成这一步。
+#
+# command 用 PATH 上的 node；没有的话改成自己的 node 绝对路径。
+
+- insert:
+    - id: teleprompter-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: teleprompter
+        transport: stdio
+        command: node
+        args: ['__PLUGIN_DIR__/index.js']
+        failOnStartupError: true

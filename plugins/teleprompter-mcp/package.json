@@ -1,0 +1,16 @@
+{
+  "name": "@local/teleprompter-mcp",
+  "version": "1.1.0",
+  "private": true,
+  "description": "口播提词器 MCP：读飞书/网页/Word 成纯文本，推稿到本机提词器，并顺手拉起本机桥",
+  "type": "module",
+  "files": [
+    "index.js",
+    "teleprompter-bridge.mjs",
+    "cordis.patch.yml",
+    "docs",
+    "icon.svg"
+  ],
+  "engines": { "node": ">=18" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } }
+}
